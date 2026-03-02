@@ -408,6 +408,98 @@ get /registry/secrets/default/second"
 
 kubectl get secrets --all-namespaces -o json | kubectl replace -f -
 
+Lab 6.1. Implement Network Security Policy
+
+kubectl create -f /home/student/LFS260/SOLUTIONS/s_06/netpods.yaml
+kubectl get pod,svc --all-namespaces |grep -v kube-system
+kubectl -n dev-ns exec -it devapp -- bash
+apt-get update ; \
+DEBIAN_FRONTEND=noninteractive apt-get install iputils-ping ssh curl iproute2 -y
+curl frontend.prod-a.svc.cluster.local
+curl backend.prod-b.svc.cluster.local
+ping -c3 www.linux.com
+ping -c3 frontend.prod-a.svc.cluster.local
+curl ifconfig.io
+
+cat > denyall.yaml << 'EOF'
+kind: NetworkPolicy
+apiVersion: networking.k8s.io/v1
+metadata:
+  name: prod-deny-all
+  namespace: prod-a
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+EOF
+
+kubectl create -f denyall.yaml
+kubectl -n dev-ns exec -it devapp -- bash
+curl frontend.prod-a.svc.cluster.local
+curl backend.prod-b.svc.cluster.local
+
+kubectl -n prod-a exec -it frontend -- bash
+curl backend.prod-b.svc.cluster.local
+ping -c3 linux.com
+kubectl -n prod-b exec -it backend -- bash
+curl frontend.prod-a.svc.cluster.local
+
+cat > allowinternet.yaml << 'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: internet-access
+spec:
+  podSelector:
+    matchLabels:
+      app: front
+  policyTypes:
+  - Ingress
+  ingress:
+  - {}
+EOF
+
+kubectl -n prod-a create -f allowinternet.yaml
+
+kubectl -n prod-b exec -it backend -- bash
+curl frontend.prod-a.svc.cluster.local
+
+
+Exercise 6.2: Configure an Ingress Controller
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/\
+controller-v1.8.1/deploy/static/provider/cloud/deploy.yaml
+kubectl get deploy -n ingress-nginx
+kubectl -n ingress-nginx get pod --field-selector=status.phase=Running
+kubectl get svc -n ingress-nginx
+kubectl create deployment tester --image nginx:alpine
+kubectl expose deployment tester --port=80
+kubectl get pod
+hostname -i
+
+cat > ingress.yaml << 'EOF'
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tester
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: example.io
+    http:
+      paths:
+      - pathType: Prefix
+        path: "/"
+        backend:
+          service:
+            name: tester
+            port:
+              number: 80
+EOF
+
+kubectl get ing
+
+curl http://62.171.147.21:30313 -H 'Host: example.io'
+
 Exercise 6.3: Secure ingress
 openssl req -x509 \
 -newkey rsa:2048 \
@@ -466,7 +558,10 @@ linkerd viz dashboard &
 kubectl -n linkerd-viz edit svc web (NodePort)
 kubectl -n linkerd-viz get svc
 curl ifconfig.io
-
+kubectl create deployment test --image=nginx --dry-run=client -o yaml
+kubectl create deployment test --image=nginx --dry-run=client -o yaml | linkerd inject -
+kubectl create deployment test --image=nginx --dry-run=client -o yaml | linkerd inject -\
+| kubectl create -f -
 
 
 
