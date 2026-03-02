@@ -1,0 +1,411 @@
+root
+66om8JFZ79ul65VxA
+62.171.147.21
+62.171.147.199
+
+sudo adduser student --ingroup sudo
+
+wget https://cm.lf.training/LFS260/LFS260_V2025-10-02_SOLUTIONS.tar.xz \
+--user=LFtraining --password=Penguin2014
+
+tar -xvf LFS260_V2025-10-02_SOLUTIONS.tar.xz
+
+cp LFS260/SOLUTIONS/s_04/k8scp.sh .
+bash k8scp.sh | tee $HOME/cp.out
+
+cp LFS260/SOLUTIONS/s_04/k8sWorker.sh .
+bash k8sWorker.sh | tee $HOME/worker.out
+
+/home/student/LFS260/SOLUTIONS/s_04/setupscript.sh
+
+From the cp node, run:
+bashscp /etc/kubernetes/admin.conf student@worker:~/
+Then on the worker node:
+bashmkdir -p $HOME/.kube
+cp ~/admin.conf $HOME/.kube/config
+chmod 600 $HOME/.kube/config
+
+kubectl describe nodes | grep -i Taint
+kubectl taint nodes --all node-role.kubernetes.io/control-plane:NoSchedule-
+
+github.com/aquasecurity/kube-bench/releases 
+
+curl -L \
+https://github.com/aquasecurity/kube-bench/releases/download/v0.14.1/\
+kube-bench_0.14.1_linux_amd64.deb -o  kube-bench_0.14.1_linux_amd64.deb
+
+sudo apt install ./kube-bench_0.14.1_linux_amd64.deb
+
+which kube-bench
+
+mkdir gk; cd gk
+https://github.
+https://github.com/open-policy-agent/gatekeepe
+wget https://raw.githubusercontent.com/open-policy-agent/gatekeeper/v3.21.1/deploy/gatekeeper.yaml
+kubectl create -f gatekeeper.yaml
+kubectl get ns
+kubectl -n gatekeeper-system get pod
+kubectl create -f gk-ns-constraintTemplate.yaml
+kubectl create -f gk-ns-constraint.yaml
+kubectl create ns nolabel
+kubectl create -f newNS.yaml
+kubectl create -f gk-image-constraintTemplate.yaml
+kubectl create -f gk-image-constraint.yaml
+kubectl create deployment dockerhub --image=nginx
+kubectl create deployment quay.io --image=quay.io/prometheus/prometheus
+kubectl describe deploy dockerhub
+kubectl delete -f gatekeeper.yaml
+
+
+limitonerole.yaml
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: prod-a
+  name: limitone
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "watch", "delete"]
+  
+
+kubectl auth reconcile -f limitonerole.yaml
+
+kubectl -n prod-a get role
+
+
+limitonebind.yaml
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: manage-pods
+  namespace: prod-a
+subjects:
+- kind: User
+  name: paul
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: limitone
+  apiGroup: rbac.authorization.k8s.io
+ 
+
+
+kubectl auth reconcile -f limitonebind.yaml
+
+kubectl -n prod-a get rolebindings.rbac.authorization.k8s.io
+
+
+cat <<EOF > simplepod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-pod
+  namespace: prod-b
+spec:
+  containers:
+  - name: simple
+    image: nginx
+EOF
+
+kubectl create -f simplepod.yaml
+kubectl -n prod-b get pod simple-pod -o yaml | grep service
+kubectl -n prod-b exec -it simple-pod -- bash
+curl https://kubernetes.default:443/api/v1 --insecure
+export TOKEN=$(cat /run/secrets/kubernetes.io/serviceaccount/token)
+curl -H "Authorization: Bearer $TOKEN" \
+https://kubernetes.default:443/api/v1 --insecure
+
+curl -H "Authorization: Bearer $TOKEN" \
+https://kubernetes.default:443/api/v1/namespaces/default/pods/ --insecure
+
+curl -H "Authorization: Bearer $TOKEN" \
+https://kubernetes.default:443/api/v1/namespaces/prod-b/pods/ --insecure
+
+kubectl -n prod-b get sa
+kubectl -n prod-b get sa default -o yaml
+
+cat <<EOF > prodbSA.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: simple-sa
+  namespace: prod-b
+EOF
+
+cat <<EOF > SArole.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: prod-b
+  name: sa-role
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["list"]
+EOF
+
+cat <<EOF > SArolebind.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sa-role-bind
+  namespace: prod-b
+subjects:
+- kind: ServiceAccount
+  name: simple-sa
+  namespace: prod-b
+roleRef:
+  kind: Role
+  name: sa-role
+  apiGroup: rbac.authorization.k8s.io
+EOF
+
+kubectl create -f prodbSA.yaml
+kubectl create -f SArole.yaml
+kubectl create -f SArolebind.yaml
+
+cat <<EOF > simplepod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: simple-pod
+  namespace: prod-b
+spec:
+  serviceAccountName: simple-sa
+  containers:
+  - name: simple
+    image: nginx
+EOF
+
+kubectl delete -f simplepod.yaml ; kubectl create -f simplepod.yaml
+kubectl -n prod-b exec -it simple-pod -- bash
+export TOKEN=$(cat /run/secrets/kubernetes.io/serviceaccount/token)
+curl -H "Authorization: Bearer $TOKEN"  \
+https://10.96.0.1:443/api/v1/namespaces/default/pods/ --insecure
+
+curl -H "Authorization: Bearer $TOKEN" \
+https://10.96.0.1:443/api/v1/namespaces/prod-b/pods/ --insecure
+
+
+cat <<EOF > security-context.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: security-context-demo
+spec:
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 3000
+    fsGroup: 2000
+    supplementalGroups: [4000]
+  volumes:
+    - name: sec-ctx-vol
+      emptyDir: {}
+  containers:
+    - name: sec-ctx-demo
+      image: busybox:1.28
+      command: ["sh", "-c", "sleep 1h"]
+      volumeMounts:
+        - name: sec-ctx-vol
+          mountPath: /data/demo
+      securityContext:
+        allowPrivilegeEscalation: false
+EOF
+
+kubectl apply -f security-context.yaml
+kubectl get pod security-context-demo
+kubectl exec -it security-context-demo -- sh
+ps
+cd /data
+ls -l
+cd demo
+echo hello > testfile
+ls -l
+id
+
+
+kubectl label --dry-run=server ns --all pod-security.kubernetes.io/enforce=baseline
+kubectl label --overwrite ns prod-a pod-security.kubernetes.io/enforce=restricted
+kubectl run --image=mariadb db-one --port=3306 --env="MYSQL_ROOT_PASSWORD=LFtr@in" -n prod-a
+kubectl label --overwrite ns prod-b pod-security.kubernetes.io/enforce=baseline
+kubectl run --image=mariadb db-one --port=3306 --env="MYSQL_ROOT_PASSWORD=LFtr@in" -n prod-b
+kubectl label ns prod-a prod-b  pod-security.kubernetes.io/enforce-
+
+
+cat <<EOF > imagepolicy.yaml
+apiVersion: apiserver.config.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: ImagePolicyWebhook
+    configuration:
+      imagePolicy:
+        kubeConfigFile: /etc/kubernetes/pki/imagepolicy.config
+        allowTTL: 50
+        denyTTL: 50
+        retryBackoff: 500
+        defaultAllow: true
+EOF
+sudo cp imagepolicy.yaml /etc/kubernetes/pki/
+
+cat <<EOF > imagepolicy.config
+apiVersion: v1
+kind: Config
+clusters:
+  - name: dummy
+    cluster:
+      server: https://127.0.0.1:6553/scan
+      insecure-skip-tls-verify: true
+contexts:
+  - name: dummy
+    context:
+      cluster: dummy
+      user: apiserver
+current-context: dummy
+users:
+  - name: apiserver
+    user: {}
+EOF
+
+sudo cp imagepolicy.config /etc/kubernetes/pki/
+
+sudo vi /etc/kubernetes/manifests/kube-apiserver.yaml
+
+--enable-admission-plugins=NodeRestriction,ImagePolicyWebhook
+--admission-control-config-file=/etc/kubernetes/pki/imagepolicy.yaml
+
+kubectl get pods -n kube-system -l component=kube-apiserver -w
+
+kubectl run allow-check --image=nginx --restart=Never
+kubectl get pod allow-check
+
+kubectl describe pod allow-check | sed -n '/Events:/,$p' | sed -n '1,12p'
+kubectl delete pod allow-check
+
+vi /etc/kubernetes/simple-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+- level: Metadata
+
+vi /etc/kubernetes/manifests/kube-apiserver.yaml
+
+- --audit-log-maxage=7                                    #<-- Retain age in days
+- --audit-log-maxbackup=2                                 #<-- Max number to retain
+- --audit-log-maxsize=50                                  #<-- Meg size when to rotate
+- --audit-log-path=/var/log/audit.log                     #<-- Where to log
+- --audit-policy-file=/etc/kubernetes/simple-policy.yaml  #<-- Audit policy file
+
+volumeMounts:
+	- mountPath: /etc/kubernetes/simple-policy.yaml  #<-- Use same file names here
+	  name: audit
+	  readOnly: true
+	- mountPath: /var/log/audit.log                  #<-- And here
+	  name: audit-log
+	  readOnly: false
+	  
+- hostPath:                                       #<-- Add these eight lines
+	path: /etc/kubernetes/simple-policy.yaml
+	type: File
+  name: audit
+- hostPath:
+	path: /var/log/audit.log
+	type: FileOrCreate
+  name: audit-log	  
+
+cat <<EOF > /etc/kubernetes/moderate-policy.yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - "RequestReceived"
+rules:
+  - level: RequestResponse
+    resources:
+      - group: ""
+        resources: ["pods"]
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/log", "pods/status"]
+  - level: Metadata
+    userGroups: ["system:authenticated"]
+    nonResourceURLs:
+      - "/api*"
+      - "/version"
+  - level: Request
+    resources:
+      - group: ""
+        resources: ["configmaps"]
+        namespaces: ["kube-system"]
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["secrets", "configmaps"]
+    omitStages:
+      - "RequestReceived"
+EOF
+
+kubectl create secret generic first -n default --from-literal=somekey=findme
+kubectl edit secret first
+ZmluZG1l
+echo 'ZmluZG1l' | base64 --decode
+
+grep etcd /etc/kubernetes/manifests/kube-apiserver.yaml
+grep server /etc/kubernetes/manifests/etcd.yaml
+
+kubectl -n kube-system exec -it etcd-cp -- sh -c \
+"ETCDCTL_API=3 \
+ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
+ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt \
+ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key \
+etcdctl --endpoints=https://127.0.0.1:2379 \
+get /registry/secrets/default/first"            
+
+head -c 32 /dev/urandom | base64
+ZVUhjkPXh8eBF1cfqp0gHN9g4Ny4AaqXIMrgF3ZrIkI=
+
+cat <<EOF > encryptionconfig.yaml
+apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+  - resources:
+      - secrets
+    providers:
+      - aescbc:
+          keys:
+            - name: firstkey
+              secret: ZVUhjkPXh8eBF1cfqp0gHN9g4Ny4AaqXIMrgF3ZrIkI=
+      - identity: {} 
+EOF
+
+sudo cp encryptionconfig.yaml /etc/kubernetes/pki/
+vi /etc/kubernetes/manifests/kube-apiserver.yaml
+
+- --encryption-provider-config=/etc/kubernetes/pki/encryptionconfig.yaml 
+sudo ls /var/log/containers/kube-apiserver-*
+sudo tail /var/log/containers/kube-apiserver-<TAB>
+
+sudo systemctl restart kubelet
+kubectl create secret generic second -n default --from-literal=anotherkey=hidden
+
+kubectl -n kube-system exec -it etcd-cp -- sh -c \
+"ETCDCTL_API=3 \
+ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
+ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt \
+ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key \
+etcdctl --endpoints=https://127.0.0.1:2379 \
+get /registry/secrets/default/first"   
+
+kubectl -n kube-system exec -it etcd-cp -- sh -c \
+"ETCDCTL_API=3 \
+ETCDCTL_CACERT=/etc/kubernetes/pki/etcd/ca.crt \
+ETCDCTL_CERT=/etc/kubernetes/pki/etcd/server.crt \
+ETCDCTL_KEY=/etc/kubernetes/pki/etcd/server.key \
+etcdctl --endpoints=https://127.0.0.1:2379 \
+get /registry/secrets/default/second"   
+
+kubectl get secrets --all-namespaces -o json | kubectl replace -f -
+
+  
