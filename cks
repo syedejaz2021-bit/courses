@@ -408,4 +408,67 @@ get /registry/secrets/default/second"
 
 kubectl get secrets --all-namespaces -o json | kubectl replace -f -
 
-  
+Exercise 6.3: Secure ingress
+openssl req -x509 \
+-newkey rsa:2048 \
+-keyout example.key \
+-out example.crt \
+-days 365 \
+-nodes \
+-subj "/C=US/ST=Ohio/L=Columbus/O=LFtraining/CN=example.io"
+
+kubectl create secret tls example \
+--key="example.key" \
+--cert="example.crt"
+
+cat << EOF > secure-ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tester
+spec:
+  tls:
+    - hosts:
+        - example.io
+      secretName: example
+  ingressClassName: nginx
+  rules:
+    - host: example.io
+      http:
+        paths:
+          - pathType: Prefix
+            path: "/"
+            backend:
+              service:
+                name: tester
+                port:
+                  number: 80
+EOF
+
+kubectl apply -f secure-ingress.yaml
+kubectl get ing
+kubectl get svc -n ingress-nginx
+curl https://example.io:31444 -kv --resolve example.io:31444:62.171.147.21
+
+Exercise 6.4: Configure mTLS
+wget https://run.linkerd.io/install-edge
+export PATH=$PATH:/home/student/.linkerd2/bin
+linkerd check --pre
+linkerd install --crds | kubectl apply -f -
+linkerd install | kubectl apply -f -
+linkerd viz install | kubectl apply -f -
+linkerd check
+kubectl label nodes --all role=ingress-controller
+kubectl -n linkerd-viz get pod
+kubectl -n linkerd-viz edit deployments.apps web
+kubectl -n linkerd-viz get pod
+linkerd viz dashboard &
+kubectl -n linkerd-viz edit svc web (NodePort)
+kubectl -n linkerd-viz get svc
+curl ifconfig.io
+
+
+
+
+
+
