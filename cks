@@ -563,7 +563,18 @@ kubectl create deployment test --image=nginx --dry-run=client -o yaml | linkerd 
 kubectl create deployment test --image=nginx --dry-run=client -o yaml | linkerd inject -\
 | kubectl create -f -
 
+07. Workload Considerations
+Exercise 7.1: Image Analysis With Trivy
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+sudo trivy image nginx
+sudo trivy image nginx | grep CRITICAL
+sudo trivy image --severity CRITICAL nginx
 
+Lab 7.2. SBOM Scanning with Trivy
+trivy image --format cyclonedx --output sbom.json nginx:latest
+trivy sbom sbom.json
+trivy image --format spdx --output sbom-spdx.json nginx:latest
+trivy sbom sbom-spdx.json
 
-
+Lab 7.3. Using the BOM Tool
 
