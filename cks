@@ -577,4 +577,33 @@ trivy image --format spdx --output sbom-spdx.json nginx:latest
 trivy sbom sbom-spdx.json
 
 Lab 7.3. Using the BOM Tool
+wget https://github.com/kubernetes-sigs/bom/releases/\
+download/v0.6.0/bom-amd64-linux -O bom
 
+chmod +x bom
+sudo mv bom /usr/local/bin/
+bom version
+bom --help
+bom generate --help
+bom document --help
+bom generate --output=debian.spdx --image \
+debian@sha256:0aac521df91463e54189d82fe820b6d36b4a0992751c8339fbdd42e2bc1aa491
+bom document outline debian.spdx
+bom generate -n http://example.com/ --image registry.k8s.io/kube-apiserver:v1.35.0 \
+--output apiserver.spdx
+bom document outline apiserver.spdx
+
+Lab 7.4. Using Tracee to Scan Running Containers
+helm repo add aqua https://aquasecurity.github.io/helm-charts/
+helm repo update
+helm install tracee aqua/tracee --namespace tracee --create-namespace
+kubectl get pods,ds -n tracee
+kubectl logs -f tracee-wnbh2 -n tracee
+kubectl patch daemonset tracee -n tracee --type='json' -p='[{"op":"remove","path":"/spec/template/spec/containers/0/readinessProbe"}]'
+kubectl create deployment special --image=nginx
+kubectl get pod -o wide
+kubectl scale deployment special --replicas=2
+kubectl exec -it special-6797c8dd9f-4p48n -- bash
+apt update && apt install strace -y
+strace -c ls
+kubectl logs  pod/tracee-bbqcj -n tracee | grep strace
