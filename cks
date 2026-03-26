@@ -35,7 +35,6 @@ https://github.com/aquasecurity/kube-bench/releases/download/v0.14.1/\
 kube-bench_0.14.1_linux_amd64.deb -o  kube-bench_0.14.1_linux_amd64.deb
 
 sudo apt install ./kube-bench_0.14.1_linux_amd64.deb
-
 which kube-bench
 
 mkdir gk; cd gk
@@ -641,3 +640,36 @@ sudo apparmor_status
 sudo rm /etc/apparmor.d/disable/usr.bin.docker
 sudo apparmor_parser -r /etc/apparmor.d/usr.bin.docker
 sudo apparmor_status
+
+Lab 8.1. Getting Started with Suricata
+sudo add-apt-repository ppa:oisf/suricata-stable
+sudo apt-get install suricata jq -y
+sudo systemctl status suricata
+ip addr show 
+eth0
+sudo vi /etc/suricata/suricata.yaml
+sudo sed -i s/ens4/eth0/g /etc/suricata/suricata.yaml
+sudo suricata-update
+sudo ls -l /var/lib/suricata/rules
+sudo systemctl restart suricata
+sudo tail -f /var/log/suricata/suricata.log
+sudo tail -f /var/log/suricata/fast.log
+curl http://testmyids.com/
+sudo tail -f /var/log/suricata/eve.json | jq 'select(.event_type=="alert")'
+sudo tail -f /var/log/suricata/eve.json | jq 'select(.event_type=="stats")'
+
+Lab 8.2. Getting Started with OSSEC
+wget -q -O - https://updates.atomicorp.com/installers/atomic | sudo bash
+sudo apt-get update
+sudo apt-get install -y ossec-hids-server
+sudo systemctl status ossec.service
+ps -ef |grep ossec
+sudo /var/ossec/bin/ossec-execd -h
+sudo ls -R /var/ossec
+sudo -i
+cd /var/ossec/etc ; less ossec.conf
+cd ../rules ; less sshd_rules.xml
+cd ../active-response/bin/ ; ls
+cd ../../etc/shared ; ls
+cd ../../logs/ ; ls -R
+less alerts/alerts.log
