@@ -602,8 +602,42 @@ kubectl logs -f tracee-wnbh2 -n tracee
 kubectl patch daemonset tracee -n tracee --type='json' -p='[{"op":"remove","path":"/spec/template/spec/containers/0/readinessProbe"}]'
 kubectl create deployment special --image=nginx
 kubectl get pod -o wide
+
 kubectl scale deployment special --replicas=2
 kubectl exec -it special-6797c8dd9f-4p48n -- bash
 apt update && apt install strace -y
 strace -c ls
 kubectl logs  pod/tracee-bbqcj -n tracee | grep strace
+
+Exercise 7.5: Try Falco on Kubernetes Cluster
+helm repo add falcosecurity https://falcosecurity.github.io/charts
+helm repo update
+helm install falco --set driver.kind=ebpf --set tty=true falcosecurity/falco \
+--create-namespace --namespace falco
+kubectl run alpine --image alpine -- sh -c "sleep infinity"
+kubectl get pods
+kubectl exec -it alpine -- sh -c "uptime"
+kubectl logs -l app.kubernetes.io/name=falco -n falco -c falco | grep Notice
+helm uninstall falco -n falco
+kubectl delete pod alpine
+
+Exercise 7.6: Working with AppArmor Profiles
+sudo apt-get install apparmor-utils -y
+sudo apparmor_status
+one$  sudo aa-genprof /usr/bin/kubectl
+two$ kubectl create deployment genprof --image=fluentd/fluent
+one$ kubectl edit deploy genprof
+one$ sudo aa-genprof /usr/bin/docker
+two$ sudo docker run --name profile-nginx \
+-v /my/webpage:/usr/share/nginx/html:ro -d nginx
+two$ sudo docker stop 557bee02c84f448daade49e7e795b8989f50f361ff2439fda2055c9957c507f8
+two$ sudo docker rm 557bee02c84f448daade49e7e795b8989f50f361ff2439fda2055c9957c507f8
+cd /etc/apparmor.d ; ls -l
+sudo less usr.bin.kubectl
+sudo less usr.sbin.tcpdump
+sudo ln -s /etc/apparmor.d/usr.bin.docker /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/usr.bin.docker
+sudo apparmor_status
+sudo rm /etc/apparmor.d/disable/usr.bin.docker
+sudo apparmor_parser -r /etc/apparmor.d/usr.bin.docker
+sudo apparmor_status
