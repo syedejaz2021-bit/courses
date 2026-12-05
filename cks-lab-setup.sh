@@ -71,7 +71,7 @@ exec > >(tee -a "$LOG") 2>&1
 if ! command -v apt-get >/dev/null; then
   . /etc/os-release 2>/dev/null
   echo "Unsupported OS on $(hostname): ${PRETTY_NAME:-unknown} (this script needs Ubuntu/Debian with apt)."
-  echo "If this is a KodeKloud 'cluster1-*' node running Alpine, it is not a real kubeadm node - see the README notes."
+  echo "Node-level CKS tools (Falco service, gVisor, kube-bench) need an Ubuntu kubeadm node with systemd."
   exit 2
 fi
 
@@ -322,7 +322,11 @@ if [ ${#WORKER_JOBS[@]} -gt 0 ]; then
   log "Waiting for worker nodes..."
   for job in "${WORKER_JOBS[@]}"; do
     pid=${job%%:*}; n=${job#*:}
-    if wait "$pid"; then RESULT["node $n"]="${c_g}OK${c_0}"
+    wait "$pid"; rc=$?
+    if [ $rc -eq 0 ]; then RESULT["node $n"]="${c_g}OK${c_0}"
+    elif [ $rc -eq 2 ]; then RESULT["node $n"]="${c_y}SKIPPED${c_0} (not an Ubuntu/kubeadm node)"
+    elif grep -q 'Permission denied' "/var/log/cks-setup-$n.log" 2>/dev/null; then
+      RESULT["node $n"]="${c_y}SKIPPED${c_0} (SSH login refused from $(hostname))"
     else RESULT["node $n"]="${c_r}FAILED${c_0} (see /var/log/cks-setup-$n.log)"; fi
     ORDER+=("node $n")
   done
