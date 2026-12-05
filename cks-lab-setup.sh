@@ -59,6 +59,7 @@ done
 for c in $SELECTED; do
   [[ " $ALL_KNOWN " == *" $c "* ]] || { echo "Unknown component: $c"; exit 1; }
 done
+REQUESTED="$SELECTED"   # what workers get via --nodes, even if skipped locally
 
 # ------------------------------------------------------------------- root ----
 if [ "$EUID" -ne 0 ]; then
@@ -66,6 +67,19 @@ if [ "$EUID" -ne 0 ]; then
   echo "Please run as root (e.g. curl -sLo cks.sh URL && sudo bash cks.sh)"; exit 1
 fi
 exec > >(tee -a "$LOG") 2>&1
+
+if ! command -v apt-get >/dev/null; then
+  . /etc/os-release 2>/dev/null
+  echo "Unsupported OS on $(hostname): ${PRETTY_NAME:-unknown} (this script needs Ubuntu/Debian with apt)."
+  echo "If this is a KodeKloud 'cluster1-*' node running Alpine, it is not a real kubeadm node - see the README notes."
+  exit 2
+fi
+
+# Is this host an actual kubeadm node (systemd + kubelet)? student-node style jump boxes are not.
+IS_NODE=0
+if [ -d /run/systemd/system ] && { [ -f /var/lib/kubelet/config.yaml ] || [ -f /etc/kubernetes/kubelet.conf ]; }; then
+  IS_NODE=1
+fi
 
 case "$(uname -m)" in
   x86_64)        ARCH=amd64 ;;
@@ -77,6 +91,18 @@ esac
 if [ "$WORKER_MODE" -eq 1 ]; then
   keep=""; for c in $SELECTED; do [[ " $NODE_SIDE " == *" $c "* ]] && keep="$keep $c"; done
   SELECTED="$keep"
+fi
+
+# Falco (systemd service) and gVisor (containerd handler) only make sense on a real node
+if [ "$IS_NODE" -eq 0 ]; then
+  SKIPPED_NODE_TOOLS=""
+  for c in falco gvisor; do has "$c" && SKIPPED_NODE_TOOLS="$SKIPPED_NODE_TOOLS $c"; done
+  if [ -n "$SKIPPED_NODE_TOOLS" ]; then
+    echo "${c_y}NOTE:${c_0} $(hostname) is not a kubeadm node (no systemd+kubelet) - skipping:$SKIPPED_NODE_TOOLS"
+    echo "      Use --nodes from here, or run the script on the controlplane/worker nodes."
+    keep=""; for c in $SELECTED; do [[ " falco gvisor " == *" $c "* ]] || keep="$keep $c"; done
+    SELECTED="$keep"
+  fi
 fi
 
 declare -A RESULT; ORDER=()
@@ -106,7 +132,7 @@ fan_out() {
   [ -f "$SELF" ] || { warn "--nodes needs the script saved as a file (not curl | bash)"; return; }
   $KC get nodes >/dev/null 2>&1 || { warn "kubectl not working here; skipping --nodes"; return; }
   local list="" c
-  for c in $SELECTED; do [[ " $NODE_SIDE " == *" $c "* ]] && list="$list,$c"; done
+  for c in $REQUESTED; do [[ " $NODE_SIDE " == *" $c "* ]] && list="$list,$c"; done
   list="${list#,}"
   [ -n "$list" ] || { warn "no node-side components selected; skipping --nodes"; return; }
 
